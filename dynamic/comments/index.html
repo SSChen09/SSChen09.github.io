@@ -937,19 +937,30 @@ const countdown = 5;
 		var isMainMode = !isMirror && isMain;
 		var mirrorUrl = notice.getAttribute("data-main-link") || mainSiteUrl;
 
+		// 脚本会在 Swup 切页时被重新执行，已初始化过的元素直接跳过
+		if (notice.dataset.mirrorNoticeInit === "1") return;
+		notice.dataset.mirrorNoticeInit = "1";
+
 		var storageKey = "mirror-notice-dismissed-until:" + host;
 		var storage = null;
 		var dismissedUntil = 0;
 		var ttl = rememberDays > 0 ? rememberDays * 24 * 60 * 60 * 1000 : 0;
+		// rememberDays 为 0 时用 sessionStorage 记住，关闭后本次浏览器会话内不再提示
+		var sessionOnly = ttl === 0;
 
 		try {
-			storage = rememberDays > 0 ? window.localStorage : window.sessionStorage;
-			dismissedUntil = Number(storage.getItem(storageKey) || 0);
+			storage = sessionOnly ? window.sessionStorage : window.localStorage;
+			var stored = storage.getItem(storageKey);
+			if (sessionOnly) {
+				dismissedUntil = stored ? 1 : 0;
+			} else {
+				dismissedUntil = Number(stored || 0);
+			}
 		} catch (error) {
 			storage = null;
 		}
 
-		if (dismissedUntil && Date.now() < dismissedUntil) return;
+		if (dismissedUntil && (sessionOnly || Date.now() < dismissedUntil)) return;
 
 		// 根据当前访问的是主站还是镜像站，替换标题、内容和按钮
 		var titleEl = notice.querySelector("[data-notice-title]");
@@ -1012,9 +1023,12 @@ const countdown = 5;
 			notice.classList.remove("is-visible");
 			document.documentElement.classList.remove("mirror-notice-open");
 
-			if (ttl > 0 && storage) {
+			if (storage) {
 				try {
-					storage.setItem(storageKey, String(Date.now() + ttl));
+					storage.setItem(
+						storageKey,
+						sessionOnly ? "1" : String(Date.now() + ttl),
+					);
 				} catch (error) {
 					/* 存储不可用时忽略 */
 				}
